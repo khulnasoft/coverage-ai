@@ -1,8 +1,8 @@
 """
-This file provides the implementation of the JSON-RPC client, that launches and 
+This file provides the implementation of the JSON-RPC client, that launches and
 communicates with the language server.
 
-The initial implementation of this file was obtained from 
+The initial implementation of this file was obtained from
 https://github.com/predragnikolic/OLSP under the MIT License with the following terms:
 
 MIT License
@@ -322,8 +322,12 @@ class LanguageServerHandler:
         """
         try:
             await self._receive_payload(json.loads(body))
-        except (IOError, UnicodeDecodeError, json.JSONDecodeError) as ex:
+        except IOError as ex:
             self._log(f"malformed {ENCODING}: {ex}")
+        except UnicodeDecodeError as ex:
+            self._log(f"malformed {ENCODING}: {ex}")
+        except json.JSONDecodeError as ex:
+            self._log(f"malformed JSON: {ex}")
 
     async def _receive_payload(self, payload: StringDict) -> None:
         """

@@ -1,37 +1,54 @@
 # Makefile
-SITE_PACKAGES=$(shell python -c "import wandb, os; print(os.path.dirname(wandb.__file__))")
+SITE_PACKAGES=$(shell python3 -c "import wandb, os; print(os.path.dirname(wandb.__file__))")
+DIFF_COVER_TEMPLATES=$(shell python3 -c "import diff_cover, os; print(os.path.join(os.path.dirname(diff_cover.__file__), 'templates'))")
+TOML_FILES=$(shell find coverage_ai/settings -name "*.toml" | sed 's/.*/-\-add-data "&:."/' | tr '\n' ' ')
 
 .PHONY: test build installer
 
 # Run unit tests with Pytest
 test:
-	poetry run pytest --junitxml=testLog.xml --cov=coverage_ai --cov-report=xml:cobertura.xml --cov-report=term --cov-fail-under=65 --log-cli-level=INFO
+	uv run pytest \
+		-m "not e2e_docker" \
+		--junitxml=testLog.xml \
+		--cov=coverage_ai \
+		--cov-report=xml:cobertura.xml \
+		--cov-report=term \
+		--cov-fail-under=65 \
+		--log-cli-level=INFO
+
+e2e-test:
+	uv run pytest \
+		-m "e2e_docker" \
+		--capture=no \
+		--junitxml=testLog_e2e.xml \
+		--log-cli-level=INFO
 
 # Use Python Black to format python files
 format:
 	black .
 
-# Generate wheel file using poetry build command
+# Generate wheel file using UV build command
 build:
-	poetry build
+	uv build
+
+# Initial global pip packages needed for running PyInstaller
+setup-installer:
+	uv add --dev pyinstaller wandb tree_sitter diff-cover
 
 # Build an executable using Pyinstaller
 installer:
-	poetry run pyinstaller \
+	uv run pyinstaller \
 		--add-data "coverage_ai/version.txt:." \
-		--add-data "coverage_ai/settings/analyze_suite_test_headers_indentation.toml:." \
-		--add-data "coverage_ai/settings/analyze_suite_test_insert_line.toml:." \
-		--add-data "coverage_ai/settings/analyze_test_against_context.toml:." \
-		--add-data "coverage_ai/settings/analyze_test_run_failure.toml:." \
-		--add-data "coverage_ai/settings/configuration.toml:." \
-		--add-data "coverage_ai/settings/language_extensions.toml:." \
-		--add-data "coverage_ai/settings/test_generation_prompt.toml:." \
+		$(TOML_FILES) \
 		--add-data "$(SITE_PACKAGES)/vendor:wandb/vendor" \
+		--add-data "build_helpers/anthropic_tokenizer.json:litellm/litellm_core_utils/tokenizers" \
+		--add-data "$(DIFF_COVER_TEMPLATES):diff_cover/templates" \
 		--hidden-import=tiktoken_ext.openai_public \
 		--hidden-import=tiktoken_ext \
 		--hidden-import=wandb \
 		--hidden-import=tree_sitter \
 		--hidden-import=wandb_gql \
 		--onefile \
-		--name coverage-ai \
+		--name cover-agent \
 		coverage_ai/main.py
+
